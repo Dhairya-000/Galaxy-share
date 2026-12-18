@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Galaxy Share — P2P File Transfer</title>
+  <!-- PeerJS library for WebRTC signaling -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    :root {
+      --bg-dark: #070b14;
+      --card-bg: rgba(16, 23, 42, 0.78);
+      --border: rgba(148, 163, 184, 0.18);
+      --accent: #38bdf8;
+      --accent-glow: rgba(56, 189, 248, 0.35);
+      --purple: #818cf8;
+      --success: #34d399;
+      --danger: #f87171;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    }
+
+    body {
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 20% 20%, rgba(99, 102, 241, 0.22), transparent 45%),
+        radial-gradient(circle at 80% 80%, rgba(56, 189, 248, 0.18), transparent 45%),
+        var(--bg-dark);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 520px;
+      background: var(--card-bg);
+      backdrop-filter: blur(18px);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 28px;
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.55);
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 24px;
+    }
+
+    .logo {
+      font-size: 1.7rem;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      background: linear-gradient(90deg, var(--accent), var(--purple));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-top: 4px;
+    }
+
+    .status-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-size: 0.85rem;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid var(--border);
+      margin-bottom: 20px;
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #fbbf24;
+      box-shadow: 0 0 8px #fbbf24;
+    }
+
+    .dot.ready { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+    .dot.connected { background: var(--success); box-shadow: 0 0 10px var(--success); }
+    .dot.error { background: var(--danger); box-shadow: 0 0 8px var(--danger); }
+
+    .card {
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+
+    .label {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--muted);
+      margin-bottom: 8px;
+      display: block;
+    }
+
+    .code-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .my-code {
+      font-size: 1.9rem;
+      font-weight: 800;
+      letter-spacing: 6px;
+      color: var(--accent);
+      font-family: monospace;
+    }
+
+    .btn {
+      background: linear-gradient(135deg, var(--accent), var(--purple));
+      color: #0b1120;
+      font-weight: 700;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 16px;
+      cursor: pointer;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+
+    .btn:hover { opacity: 0.92; transform: translateY(-1px); }
+    .btn:active { transform: translateY(0); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn-secondary {
+      background: rgba(148, 163, 184, 0.15);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      font-size: 0.85rem;
+    }
+
+    .connect-row {
+      display: flex;
+      gap: 10px;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      background: rgba(7, 11, 20, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 14px;
+      color: var(--text);
+      font-size: 1.1rem;
+      letter-spacing: 4px;
+      text-transform: uppercase;
+      font-family: monospace;
+      outline: none;
+    }
+
+    input[type="text"]:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-glow);
+    }
+
+    .dropzone {
+      border: 2px dashed rgba(56, 189, 248, 0.4);
+      border-radius: 14px;
+      padding: 28px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      background: rgba(56, 189, 248, 0.04);
+    }
+
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.1);
+    }
+
+    .dropzone p {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-top: 6px;
+    }
+
+    #fileInput { display: none; }
+
+    .hidden { display: none; }
+
+    .file-list {
+      margin-top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .file-item {
+      background: rgba(7, 11, 20, 0.7);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.88rem;
+    }
+
+    .file-info {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .file-meta {
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    .progress-wrap {
+      margin-top: 12px;
+      display: none;
+    }
+
+    .progress-bar {
+      width: 100%;
+      height: 8px;
+      background: rgba(148, 163, 184, 0.2);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--success));
+      transition: width 0.1s linear;
+    }
+
+    .progress-text {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 6px;
+      text-align: right;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="logo">✦ Galaxy Share</div>
+      <div class="subtitle">Instant peer-to-peer file transfer using a 6-digit code</div>
+    </header>
+
+    <div class="status-bar">
+      <div id="statusDot" class="dot"></div>
+      <span id="statusText">Initializing Galaxy network...</span>
+    </div>
+
+    <!-- Your Device Code -->
+    <div class="card">
+      <span class="label">Your Device Code</span>
+      <div class="code-row">
+        <div id="myCode" class="my-code">------</div>
+        <button id="copyBtn" class="btn btn-secondary" onclick="copyCode()">Copy</button>
+      </div>
+    </div>
+
+    <!-- Connect to Partner Device -->
+    <div id="connectCard" class="card">
+      <span class="label">Connect to Another Device</span>
+      <div class="connect-row">
+        <input id="peerCodeInput" type="text" maxlength="6" placeholder="ENTER CODE" />
+        <button id="connectBtn" class="btn" onclick="connectToPeer()">Connect</button>
+      </div>
+    </div>
+
+    <!-- File Transfer Area (Shown when connected) -->
+    <div id="transferCard" class="card hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <span class="label" style="margin:0;">Send Files</span>
+        <button class="btn btn-secondary" onclick="disconnect()">Disconnect</button>
+      </div>
+
+      <div id="dropzone" class="dropzone" onclick="document.getElementById('fileInput').click()">
+        <strong>Click or Drag & Drop a file here</strong>
+        <p>Photos, videos, PDFs, ZIPs — sent directly to the connected device</p>
+        <input id="fileInput" type="file" multiple />
+      </div>
+
+      <div id="progressWrap" class="progress-wrap">
+        <div class="progress-bar">
+          <div id="progressFill" class="progress-fill"></div>
+        </div>
+        <div id="progressText" class="progress-text">Sending... 0%</div>
+      </div>
+
+      <div id="fileList" class="file-list"></div>
+    </div>
+  </div>
+
+  <script>
+    const PEER_PREFIX = 'GALAXY-SHARE-';
+    const CHUNK_SIZE = 16 * 1024; // 16 KB chunks for reliable WebRTC transfer
+
+    let peer = null;
+    let conn = null;
+    let myCode = '';
+
+    // Receiver state
+    let incomingMeta = null;
+    let receivedChunks = [];
+    let receivedSize = 0;
+
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+    const myCodeEl = document.getElementById('myCode');
+    const connectCard = document.getElementById('connectCard');
+    const transferCard = document.getElementById('transferCard');
+    const peerCodeInput = document.getElementById('peerCodeInput');
+    const fileInput = document.getElementById('fileInput');
+    const dropzone = document.getElementById('dropzone');
+    const fileList = document.getElementById('fileList');
+    const progressWrap = document.getElementById('progressWrap');
+    const progressFill = document.getElementById('progressFill');
+    const progressText = document.getElementById('progressText');
+
+    function generateCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 6; i++) {
+        code += chars.charAt(Math.floor(Math.random() * chars.length));
+      }
+      return code;
+    }
+
+    function setStatus(text, state) {
+      statusText.textContent = text;
+      statusDot.className = 'dot ' + (state || '');
+    }
+
+    function initPeer() {
+      myCode = generateCode();
+      peer = new Peer(PEER_PREFIX + myCode);
+
+      peer.on('open', () => {
+        myCodeEl.textContent = myCode;
+        setStatus('Ready to connect', 'ready');
+      });
+
+      peer.on('connection', (incomingConn) => {
+        if (conn) {
+          incomingConn.close();
+          return;
+        }
+        setupConnection(incomingConn);
+      });
+
+      peer.on('error', (err) => {
+        console.error(err);
+        if (err.type === 'unavailable-id') {
+          initPeer(); // Retry with new code
+        } else if (err.type === 'peer-unavailable') {
+          setStatus('Code not found. Check and try again.', 'error');
+        } else {
+          setStatus('Connection error: ' + err.type, 'error');
+        }
+      });
+    }
+
+    function connectToPeer() {
+      const targetCode = peerCodeInput.value.trim().toUpperCase();
+      if (targetCode.length !== 6) {
+        alert('Please enter a valid 6-character code.');
+        return;
+      }
+      if (targetCode === myCode) {
+        alert('You cannot connect to your own device code.');
+        return;
+      }
+      setStatus(`Connecting to ${targetCode}...`, '');
+      const outgoingConn = peer.connect(PEER_PREFIX + targetCode, { reliable: true });
+      setupConnection(outgoingConn);
+    }
+
+    function setupConnection(connection) {
+      conn = connection;
+
+      conn.on('open', () => {
+        const remoteCode = conn.peer.replace(PEER_PREFIX, '');
+        setStatus(`Connected to ${remoteCode}`, 'connected');
+        connectCard.classList.add('hidden');
+        transferCard.classList.remove('hidden');
+      });
+
+      conn.on('data', (data) => {
+        handleIncomingData(data);
+      });
+
+      conn.on('close', () => {
+        resetToIdle('Disconnected');
+      });
+
+      conn.on('error', () => {
+        resetToIdle('Connection lost');
+      });
+    }
+
+    function disconnect() {
+      if (conn) conn.close();
+      resetToIdle('Disconnected');
+    }
+
+    function resetToIdle(msg) {
+      conn = null;
+      setStatus(msg, 'ready');
+      transferCard.classList.add('hidden');
+      connectCard.classList.remove('hidden');
+      progressWrap.style.display = 'none';
+    }
+
+    function copyCode() {
+      navigator.clipboard.writeText(myCode);
+      const btn = document.getElementById('copyBtn');
+      btn.textContent = 'Copied!';
+      setTimeout(() => (btn.textContent = 'Copy'), 1500);
+    }
+
+    // --- File Sending ---
+    fileInput.addEventListener('change', () => {
+      sendFiles(fileInput.files);
+      fileInput.value = '';
+    });
+
+    dropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropzone.classList.add('dragover');
+    });
+
+    dropzone.addEventListener('dragleave', () => {
+      dropzone.classList.remove('dragover');
+    });
+
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+      sendFiles(e.dataTransfer.files);
+    });
+
+    async function sendFiles(files) {
+      if (!conn || !files.length) return;
+      for (const file of files) {
+        await sendSingleFile(file);
+      }
+    }
+
+    function sendSingleFile(file) {
+      return new Promise((resolve) => {
+        conn.send({
+          type: 'meta',
+          name: file.name,
+          size: file.size,
+          mime: file.type || 'application/octet-stream',
+        });
+
+        let offset = 0;
+        const reader = new FileReader();
+
+        progressWrap.style.display = 'block';
+        updateProgress(0, `Sending ${file.name}...`);
+
+        reader.onload = (e) => {
+          conn.send({ type: 'chunk', data: e.target.result });
+          offset += e.target.result.byteLength;
+
+          const percent = Math.min(100, Math.round((offset / file.size) * 100));
+          updateProgress(percent, `Sending ${file.name}... ${percent}%`);
+
+          if (offset < file.size) {
+            readNextChunk();
+          } else {
+            conn.send({ type: 'done' });
+            addFileToHistory(file.name, file.size, null, 'Sent');
+            setTimeout(() => (progressWrap.style.display = 'none'), 800);
+            resolve();
+          }
+        };
+
+        function readNextChunk() {
+          const slice = file.slice(offset, offset + CHUNK_SIZE);
+          reader.readAsArrayBuffer(slice);
+        }
+
+        readNextChunk();
+      });
+    }
+
+    // --- File Receiving ---
+    function handleIncomingData(payload) {
+      if (payload.type === 'meta') {
+        incomingMeta = payload;
+        receivedChunks = [];
+        receivedSize = 0;
+        progressWrap.style.display = 'block';
+        updateProgress(0, `Receiving ${payload.name}...`);
+      } else if (payload.type === 'chunk') {
+        receivedChunks.push(payload.data);
+        receivedSize += payload.data.byteLength;
+        const percent = Math.min(100, Math.round((receivedSize / incomingMeta.size) * 100));
+        updateProgress(percent, `Receiving ${incomingMeta.name}... ${percent}%`);
+      } else if (payload.type === 'done') {
+        const blob = new Blob(receivedChunks, { type: incomingMeta.mime });
+        const url = URL.createObjectURL(blob);
+        addFileToHistory(incomingMeta.name, incomingMeta.size, url, 'Received');
+        setTimeout(() => (progressWrap.style.display = 'none'), 800);
+        incomingMeta = null;
+        receivedChunks = [];
+        receivedSize = 0;
+      }
+    }
+
+    function updateProgress(percent, label) {
+      progressFill.style.width = percent + '%';
+      progressText.textContent = label;
+    }
+
+    function formatBytes(bytes) {
+      if (bytes === 0) return '0 B';
+      const k = 1024;
+      const sizes = ['B', 'KB', 'MB', 'GB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    }
+
+    function addFileToHistory(name, size, downloadUrl, status) {
+      const item = document.createElement('div');
+      item.className = 'file-item';
+
+      const info = document.createElement('div');
+      info.className = 'file-info';
+      info.innerHTML = `<div><strong>${name}</strong></div><div class="file-meta">${formatBytes(size)} • ${status}</div>`;
+      item.appendChild(info);
+
+      if (downloadUrl) {
+        const link = document.createElement('a');
+        link.href = downloadUrl;
+        link.download = name;
+        link.className = 'btn btn-secondary';
+        link.style.textDecoration = 'none';
+        link.textContent = 'Download';
+        item.appendChild(link);
+      }
+
+      fileList.prepend(item);
+    }
+
+    // Start
+    initPeer();
+  </script>
+</body>
+</html>
