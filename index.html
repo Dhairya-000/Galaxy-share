@@ -1,0 +1,1019 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Galaxy Share — Multi-Device P2P</title>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    :root {
+      --bg-dark: #070b14;
+      --card-bg: rgba(16, 23, 42, 0.82);
+      --border: rgba(148, 163, 184, 0.18);
+      --accent: #38bdf8;
+      --accent-glow: rgba(56, 189, 248, 0.35);
+      --purple: #818cf8;
+      --success: #34d399;
+      --danger: #f87171;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    }
+
+    body {
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 15% 15%, rgba(99, 102, 241, 0.25), transparent 45%),
+        radial-gradient(circle at 85% 85%, rgba(56, 189, 248, 0.2), transparent 45%),
+        var(--bg-dark);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      padding: 24px 16px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 560px;
+      background: var(--card-bg);
+      backdrop-filter: blur(18px);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 24px;
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.55);
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 18px;
+    }
+
+    .logo {
+      font-size: 1.75rem;
+      font-weight: 800;
+      background: linear-gradient(90deg, var(--accent), var(--purple));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 0.88rem;
+      margin-top: 4px;
+    }
+
+    .status-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-size: 0.84rem;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #fbbf24;
+      box-shadow: 0 0 8px #fbbf24;
+    }
+    .dot.ready { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+    .dot.connected { background: var(--success); box-shadow: 0 0 10px var(--success); }
+    .dot.error { background: var(--danger); box-shadow: 0 0 8px var(--danger); }
+
+    .card {
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 15px;
+      margin-bottom: 14px;
+    }
+
+    .label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--muted);
+      margin-bottom: 8px;
+      display: block;
+      font-weight: 600;
+    }
+
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .my-code {
+      font-size: 1.75rem;
+      font-weight: 800;
+      letter-spacing: 5px;
+      color: var(--accent);
+      font-family: monospace;
+      flex: 1;
+    }
+
+    input[type="text"], textarea, select {
+      width: 100%;
+      background: rgba(7, 11, 20, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      color: var(--text);
+      font-size: 0.95rem;
+      outline: none;
+    }
+
+    input[type="text"]:focus, textarea:focus, select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-glow);
+    }
+
+    .code-input {
+      letter-spacing: 4px;
+      text-transform: uppercase;
+      font-family: monospace;
+      font-size: 1.05rem;
+    }
+
+    .btn {
+      background: linear-gradient(135deg, var(--accent), var(--purple));
+      color: #0b1120;
+      font-weight: 700;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 15px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+    .btn:hover { opacity: 0.92; transform: translateY(-1px); }
+    .btn:active { transform: translateY(0); }
+
+    .btn-secondary {
+      background: rgba(148, 163, 184, 0.16);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      font-size: 0.84rem;
+    }
+
+    .btn-danger {
+      background: rgba(248, 113, 113, 0.18);
+      color: #fca5a5;
+      border: 1px solid rgba(248, 113, 113, 0.4);
+    }
+
+    .btn-success {
+      background: var(--success);
+      color: #064e3b;
+    }
+
+    .peer-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .peer-chip {
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: var(--text);
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .peer-chip .mini-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--success);
+    }
+
+    .dropzone {
+      border: 2px dashed rgba(56, 189, 248, 0.4);
+      border-radius: 12px;
+      padding: 20px 14px;
+      text-align: center;
+      cursor: pointer;
+      background: rgba(56, 189, 248, 0.04);
+      transition: all 0.2s ease;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.11);
+    }
+    .dropzone p {
+      color: var(--muted);
+      font-size: 0.82rem;
+      margin-top: 4px;
+    }
+
+    .hint {
+      font-size: 0.76rem;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+
+    .progress-wrap {
+      margin-top: 10px;
+      display: none;
+    }
+    .progress-bar {
+      width: 100%;
+      height: 8px;
+      background: rgba(148, 163, 184, 0.2);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--success));
+      transition: width 0.1s linear;
+    }
+    .progress-text {
+      font-size: 0.76rem;
+      color: var(--muted);
+      margin-top: 5px;
+      text-align: right;
+    }
+
+    .history-list {
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .history-item {
+      background: rgba(7, 11, 20, 0.75);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.86rem;
+    }
+
+    .history-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .history-meta {
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+
+    .history-text {
+      background: rgba(15, 23, 42, 0.7);
+      padding: 8px 10px;
+      border-radius: 8px;
+      word-break: break-word;
+      font-size: 0.86rem;
+    }
+
+    .history-text a {
+      color: var(--accent);
+      text-decoration: underline;
+    }
+
+    .hidden { display: none !important; }
+
+    /* Popup Modal */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(3, 6, 14, 0.78);
+      backdrop-filter: blur(6px);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      z-index: 1000;
+    }
+
+    .modal {
+      width: 100%;
+      max-width: 420px;
+      background: #0f172a;
+      border: 1px solid var(--accent);
+      border-radius: 16px;
+      padding: 22px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+    }
+
+    .modal h3 {
+      font-size: 1.15rem;
+      margin-bottom: 8px;
+      color: var(--accent);
+    }
+
+    .modal p {
+      font-size: 0.92rem;
+      color: var(--text);
+      margin-bottom: 12px;
+      line-height: 1.45;
+    }
+
+    .modal-preview {
+      background: rgba(7, 11, 20, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      font-size: 0.86rem;
+      color: var(--muted);
+      margin-bottom: 16px;
+      word-break: break-word;
+      max-height: 120px;
+      overflow-y: auto;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="logo">✦ Galaxy Share</div>
+      <div class="subtitle">Multi-device P2P file, text & link sharing</div>
+    </header>
+
+    <div class="status-bar">
+      <div id="statusDot" class="dot"></div>
+      <span id="statusText">Initializing Galaxy network...</span>
+    </div>
+
+    <!-- Username -->
+    <div class="card">
+      <span class="label">Your Username (shown to other devices)</span>
+      <div class="row">
+        <input id="usernameInput" type="text" maxlength="24" placeholder="Enter your name (e.g., Dhairya)" />
+        <button class="btn btn-secondary" onclick="saveUsername()">Save</button>
+      </div>
+    </div>
+
+    <!-- Host Code -->
+    <div class="card">
+      <span class="label">Your Room / Device Code (share this so others can join)</span>
+      <div class="row">
+        <div id="myCode" class="my-code">------</div>
+        <button id="copyBtn" class="btn btn-secondary" onclick="copyCode()">Copy</button>
+      </div>
+    </div>
+
+    <!-- Join Another Room -->
+    <div id="connectCard" class="card">
+      <span class="label">Join Another Device's Code</span>
+      <div class="row">
+        <input id="peerCodeInput" class="code-input" type="text" maxlength="6" placeholder="ENTER CODE" />
+        <button class="btn" onclick="joinRoom()">Join</button>
+      </div>
+    </div>
+
+    <!-- Active Connected Devices -->
+    <div id="devicesCard" class="card hidden">
+      <div class="row" style="justify-content:space-between;">
+        <span class="label" style="margin:0;">Connected Devices (<span id="deviceCount">0</span>)</span>
+        <button class="btn btn-secondary btn-danger" onclick="leaveRoom()">Leave / Disconnect</button>
+      </div>
+      <div id="peerList" class="peer-list"></div>
+    </div>
+
+    <!-- Sharing Panel -->
+    <div id="shareCard" class="card hidden">
+      <span class="label">Send To</span>
+      <select id="targetSelect" style="margin-bottom:14px;">
+        <option value="ALL">Everyone in room</option>
+      </select>
+
+      <!-- Send Text / Link (Double-Press) -->
+      <span class="label">Send Text or Link</span>
+      <textarea id="textInput" rows="2" placeholder="Paste a link or type a message..."></textarea>
+      <div class="row" style="margin-top:8px; justify-content:space-between;">
+        <span class="hint" id="sendBtnHint">Double-click button to send</span>
+        <button id="sendTextBtn" class="btn" ondblclick="sendTextOrLink()" onclick="handleTextBtnTap()">Double-Click to Send</button>
+      </div>
+
+      <hr style="border:none; border-top:1px solid var(--border); margin:16px 0;" />
+
+      <!-- Send Files -->
+      <span class="label">Send Files</span>
+      <div id="dropzone" class="dropzone" onclick="document.getElementById('fileInput').click()">
+        <strong>Click or Drag & Drop Files</strong>
+        <p>Recipient will get an Accept/Decline popup before transfer</p>
+        <input id="fileInput" type="file" multiple class="hidden" />
+      </div>
+
+      <div id="progressWrap" class="progress-wrap">
+        <div class="progress-bar">
+          <div id="progressFill" class="progress-fill"></div>
+        </div>
+        <div id="progressText" class="progress-text">0%</div>
+      </div>
+
+      <div id="historyList" class="history-list"></div>
+    </div>
+  </div>
+
+  <!-- Accept / Decline Modal -->
+  <div id="incomingModal" class="modal-overlay hidden">
+    <div class="modal">
+      <h3 id="modalTitle">Incoming Share</h3>
+      <p id="modalDesc"></p>
+      <div id="modalPreview" class="modal-preview"></div>
+      <div class="modal-actions">
+        <button class="btn btn-secondary btn-danger" onclick="respondToIncoming(false)">Decline</button>
+        <button class="btn btn-success" onclick="respondToIncoming(true)">Accept</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const PEER_PREFIX = 'GALAXY-ROOM-';
+    const CHUNK_SIZE = 16 * 1024;
+
+    let peer = null;
+    let myCode = '';
+    let myName = localStorage.getItem('galaxy_username') || ('User-' + Math.floor(100 + Math.random() * 900));
+
+    // Role: 'host' (default, accepts multiple guests) or 'guest' (connected to 1 host)
+    let isHost = true;
+    let hostConn = null; // used when guest
+    let connections = {}; // peerId -> DataConnection (used by host)
+    let peersDirectory = {}; // peerId -> { id, name } (all members in room including self)
+
+    // Transfer state
+    let pendingRequests = {}; // reqId -> { type, fromId, fromName, ... }
+    let currentModalReq = null;
+    let incomingFiles = {}; // transferId -> { name, size, mime, fromName, chunks: [], received: 0 }
+    let outboundFiles = {}; // transferId -> { file, targetId }
+    let lastTapTime = 0;
+
+    // UI Elements
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+    const myCodeEl = document.getElementById('myCode');
+    const usernameInput = document.getElementById('usernameInput');
+    const connectCard = document.getElementById('connectCard');
+    const devicesCard = document.getElementById('devicesCard');
+    const shareCard = document.getElementById('shareCard');
+    const peerListEl = document.getElementById('peerList');
+    const deviceCountEl = document.getElementById('deviceCount');
+    const targetSelect = document.getElementById('targetSelect');
+    const textInput = document.getElementById('textInput');
+    const sendBtnHint = document.getElementById('sendBtnHint');
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('fileInput');
+    const progressWrap = document.getElementById('progressWrap');
+    const progressFill = document.getElementById('progressFill');
+    const progressText = document.getElementById('progressText');
+    const historyList = document.getElementById('historyList');
+    const incomingModal = document.getElementById('incomingModal');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalDesc = document.getElementById('modalDesc');
+    const modalPreview = document.getElementById('modalPreview');
+
+    usernameInput.value = myName;
+
+    function generateCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      return code;
+    }
+
+    function uid() {
+      return Math.random().toString(36).slice(2) + Date.now().toString(36);
+    }
+
+    function setStatus(msg, state) {
+      statusText.textContent = msg;
+      statusDot.className = 'dot ' + (state || '');
+    }
+
+    function saveUsername() {
+      const val = usernameInput.value.trim();
+      if (!val) return alert('Please enter a valid username.');
+      myName = val;
+      localStorage.setItem('galaxy_username', myName);
+      if (peer && peer.id) {
+        if (isHost) {
+          peersDirectory[peer.id] = { id: peer.id, name: myName };
+          broadcastRoomState();
+        } else if (hostConn && hostConn.open) {
+          hostConn.send({ type: 'update-name', name: myName });
+        }
+      }
+      renderPeers();
+    }
+
+    function copyCode() {
+      navigator.clipboard.writeText(myCode);
+      const btn = document.getElementById('copyBtn');
+      btn.textContent = 'Copied!';
+      setTimeout(() => (btn.textContent = 'Copy'), 1500);
+    }
+
+    function initPeer() {
+      myCode = generateCode();
+      peer = new Peer(PEER_PREFIX + myCode);
+
+      peer.on('open', (id) => {
+        myCodeEl.textContent = myCode;
+        peersDirectory = {};
+        peersDirectory[id] = { id, name: myName };
+        isHost = true;
+        setStatus('Ready — Share your code so devices can join', 'ready');
+        renderPeers();
+      });
+
+      // Host receives incoming connections from multiple devices
+      peer.on('connection', (conn) => {
+        conn.on('open', () => {
+          connections[conn.peer] = conn;
+        });
+        conn.on('data', (msg) => handleData(msg, conn));
+        conn.on('close', () => {
+          delete connections[conn.peer];
+          delete peersDirectory[conn.peer];
+          broadcastRoomState();
+          renderPeers();
+        });
+        conn.on('error', () => {
+          delete connections[conn.peer];
+          delete peersDirectory[conn.peer];
+          broadcastRoomState();
+          renderPeers();
+        });
+      });
+
+      peer.on('error', (err) => {
+        console.error(err);
+        if (err.type === 'unavailable-id') {
+          initPeer();
+        } else if (err.type === 'peer-unavailable') {
+          setStatus('Room code not found. Double-check the code.', 'error');
+        } else {
+          setStatus('Network error: ' + err.type, 'error');
+        }
+      });
+    }
+
+    function joinRoom() {
+      const code = document.getElementById('peerCodeInput').value.trim().toUpperCase();
+      if (code.length !== 6) return alert('Enter a valid 6-character code.');
+      if (code === myCode) return alert('You are already hosting this code.');
+
+      setStatus(`Joining room ${code}...`, '');
+      const conn = peer.connect(PEER_PREFIX + code, { reliable: true });
+
+      conn.on('open', () => {
+        isHost = false;
+        hostConn = conn;
+        conn.send({ type: 'join', name: myName });
+        connectCard.classList.add('hidden');
+        devicesCard.classList.remove('hidden');
+        shareCard.classList.remove('hidden');
+        setStatus(`Connected to room ${code}`, 'connected');
+      });
+
+      conn.on('data', (msg) => handleData(msg, conn));
+
+      conn.on('close', () => {
+        resetToHostIdle('Disconnected from room');
+      });
+    }
+
+    function leaveRoom() {
+      if (isHost) {
+        Object.values(connections).forEach((c) => c.close());
+        connections = {};
+        peersDirectory = {};
+        peersDirectory[peer.id] = { id: peer.id, name: myName };
+        setStatus('Closed room — Ready again', 'ready');
+        renderPeers();
+      } else {
+        if (hostConn) hostConn.close();
+        resetToHostIdle('Left the room');
+      }
+    }
+
+    function resetToHostIdle(msg) {
+      hostConn = null;
+      isHost = true;
+      peersDirectory = {};
+      peersDirectory[peer.id] = { id: peer.id, name: myName };
+      connectCard.classList.remove('hidden');
+      devicesCard.classList.add('hidden');
+      shareCard.classList.add('hidden');
+      setStatus(msg, 'ready');
+      renderPeers();
+    }
+
+    function broadcastRoomState() {
+      const payload = { type: 'room-state', peers: peersDirectory };
+      Object.values(connections).forEach((c) => {
+        if (c.open) c.send(payload);
+      });
+    }
+
+    function routeMessage(msg) {
+      if (isHost) {
+        // Host delivers directly to target or all guests
+        if (msg.targetId === 'ALL') {
+          Object.entries(connections).forEach(([id, c]) => {
+            if (id !== msg.fromId && c.open) c.send(msg);
+          });
+        } else if (msg.targetId !== peer.id && connections[msg.targetId]?.open) {
+          connections[msg.targetId].send(msg);
+        }
+      } else if (hostConn && hostConn.open) {
+        // Guest sends through Host
+        hostConn.send(msg);
+      }
+    }
+
+    function handleData(msg, fromConn) {
+      // --- Room Management ---
+      if (msg.type === 'join' && isHost) {
+        peersDirectory[fromConn.peer] = { id: fromConn.peer, name: msg.name };
+        broadcastRoomState();
+        renderPeers();
+        setStatus(`Hosting room (${Object.keys(peersDirectory).length} devices)`, 'connected');
+        return;
+      }
+
+      if (msg.type === 'update-name' && isHost) {
+        if (peersDirectory[fromConn.peer]) {
+          peersDirectory[fromConn.peer].name = msg.name;
+          broadcastRoomState();
+          renderPeers();
+        }
+        return;
+      }
+
+      if (msg.type === 'room-state') {
+        peersDirectory = msg.peers;
+        renderPeers();
+        return;
+      }
+
+      // --- Host Relay Logic ---
+      if (isHost && msg.targetId && msg.targetId !== peer.id) {
+        routeMessage(msg);
+        if (msg.targetId !== 'ALL') return; // Stop if message was only for another guest
+      }
+
+      // --- Incoming Offer (Text or File) ---
+      if (msg.type === 'text-offer' || msg.type === 'file-offer') {
+        queueIncomingModal(msg);
+        return;
+      }
+
+      // --- Sender Receives Accept/Decline Response ---
+      if (msg.type === 'file-response') {
+        const out = outboundFiles[msg.transferId];
+        if (!out) return;
+        if (msg.accepted) {
+          streamFileToTarget(out.file, msg.transferId, msg.fromId);
+        } else {
+          addHistoryCard(`Declined by ${msg.fromName}`, `File: ${out.file.name}`, 'Declined');
+        }
+        return;
+      }
+
+      if (msg.type === 'text-response') {
+        if (!msg.accepted) {
+          addHistoryCard(`Declined by ${msg.fromName}`, 'Your text/link was declined', 'Declined');
+        }
+        return;
+      }
+
+      // --- Incoming File Chunks ---
+      if (msg.type === 'file-chunk') {
+        const transfer = incomingFiles[msg.transferId];
+        if (!transfer) return;
+        transfer.chunks.push(msg.data);
+        transfer.received += msg.data.byteLength;
+        const percent = Math.min(100, Math.round((transfer.received / transfer.size) * 100));
+        showProgress(percent, `Receiving ${transfer.name} from ${transfer.fromName}... ${percent}%`);
+        return;
+      }
+
+      if (msg.type === 'file-done') {
+        const transfer = incomingFiles[msg.transferId];
+        if (!transfer) return;
+        const blob = new Blob(transfer.chunks, { type: transfer.mime });
+        const url = URL.createObjectURL(blob);
+        addHistoryCard(
+          `${transfer.fromName} sent a file`,
+          `${transfer.name} (${formatBytes(transfer.size)})`,
+          'Received',
+          url,
+          transfer.name
+        );
+        hideProgressSoon();
+        delete incomingFiles[msg.transferId];
+      }
+    }
+
+    function renderPeers() {
+      const ids = Object.keys(peersDirectory);
+      deviceCountEl.textContent = ids.length;
+      const connectedCount = ids.length;
+
+      if (connectedCount > 1) {
+        devicesCard.classList.remove('hidden');
+        shareCard.classList.remove('hidden');
+        if (isHost) {
+          setStatus(`Hosting room (${connectedCount} devices connected)`, 'connected');
+        }
+      }
+
+      // Chips
+      peerListEl.innerHTML = '';
+      const prevTarget = targetSelect.value;
+      targetSelect.innerHTML = '<option value="ALL">Everyone in room</option>';
+
+      ids.forEach((id) => {
+        const p = peersDirectory[id];
+        const isMe = id === peer.id;
+        const chip = document.createElement('div');
+        chip.className = 'peer-chip';
+        chip.innerHTML = `<span class="mini-dot"></span>${escapeHtml(p.name)}${isMe ? ' (You)' : ''}`;
+        peerListEl.appendChild(chip);
+
+        if (!isMe) {
+          const opt = document.createElement('option');
+          opt.value = id;
+          opt.textContent = p.name;
+          targetSelect.appendChild(opt);
+        }
+      });
+
+      if ([...targetSelect.options].some((o) => o.value === prevTarget)) {
+        targetSelect.value = prevTarget;
+      }
+    }
+
+    // --- Double-Press Text / Link Sender ---
+    function handleTextBtnTap() {
+      const now = Date.now();
+      if (now - lastTapTime < 350) {
+        sendTextOrLink();
+        lastTapTime = 0;
+        sendBtnHint.textContent = 'Sent request!';
+        setTimeout(() => (sendBtnHint.textContent = 'Double-click button to send'), 1600);
+      } else {
+        lastTapTime = now;
+        sendBtnHint.textContent = 'Press once more to send...';
+        setTimeout(() => {
+          if (sendBtnHint.textContent === 'Press once more to send...') {
+            sendBtnHint.textContent = 'Double-click button to send';
+          }
+        }, 600);
+      }
+    }
+
+    function sendTextOrLink() {
+      const text = textInput.value.trim();
+      if (!text) return;
+      const targetId = targetSelect.value;
+      const msg = {
+        type: 'text-offer',
+        reqId: uid(),
+        fromId: peer.id,
+        fromName: myName,
+        targetId,
+        text,
+      };
+      routeMessage(msg);
+      addHistoryCard(`You sent to ${targetId === 'ALL' ? 'Everyone' : peersDirectory[targetId]?.name}`, text, 'Sent');
+      textInput.value = '';
+    }
+
+    // --- File Offer & Streaming ---
+    fileInput.addEventListener('change', () => {
+      offerFiles(fileInput.files);
+      fileInput.value = '';
+    });
+
+    dropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropzone.classList.add('dragover');
+    });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+      offerFiles(e.dataTransfer.files);
+    });
+
+    function offerFiles(files) {
+      if (!files.length) return;
+      const targetId = targetSelect.value;
+      for (const file of files) {
+        const transferId = uid();
+        outboundFiles[transferId] = { file, targetId };
+        const offer = {
+          type: 'file-offer',
+          reqId: uid(),
+          transferId,
+          fromId: peer.id,
+          fromName: myName,
+          targetId,
+          name: file.name,
+          size: file.size,
+          mime: file.type || 'application/octet-stream',
+        };
+        routeMessage(offer);
+        addHistoryCard(
+          `Waiting for acceptance`,
+          `${file.name} (${formatBytes(file.size)})`,
+          'Pending'
+        );
+      }
+    }
+
+    function streamFileToTarget(file, transferId, targetId) {
+      let offset = 0;
+      const reader = new FileReader();
+      showProgress(0, `Sending ${file.name}... 0%`);
+
+      reader.onload = (e) => {
+        routeMessage({
+          type: 'file-chunk',
+          transferId,
+          fromId: peer.id,
+          targetId,
+          data: e.target.result,
+        });
+        offset += e.target.result.byteLength;
+        const percent = Math.min(100, Math.round((offset / file.size) * 100));
+        showProgress(percent, `Sending ${file.name}... ${percent}%`);
+
+        if (offset < file.size) {
+          readNext();
+        } else {
+          routeMessage({ type: 'file-done', transferId, fromId: peer.id, targetId });
+          addHistoryCard(
+            `Sent to ${peersDirectory[targetId]?.name || 'device'}`,
+            `${file.name} (${formatBytes(file.size)})`,
+            'Sent'
+          );
+          hideProgressSoon();
+        }
+      };
+
+      function readNext() {
+        reader.readAsArrayBuffer(file.slice(offset, offset + CHUNK_SIZE));
+      }
+      readNext();
+    }
+
+    // --- Accept / Decline Modal Queue ---
+    let modalQueue = [];
+
+    function queueIncomingModal(msg) {
+      modalQueue.push(msg);
+      if (!currentModalReq) showNextModal();
+    }
+
+    function showNextModal() {
+      if (!modalQueue.length) {
+        currentModalReq = null;
+        incomingModal.classList.add('hidden');
+        return;
+      }
+      currentModalReq = modalQueue.shift();
+      if (currentModalReq.type === 'file-offer') {
+        modalTitle.textContent = 'Incoming File';
+        modalDesc.textContent = `Device "${currentModalReq.fromName}" wants to send you a file. Do you accept?`;
+        modalPreview.textContent = `${currentModalReq.name} (${formatBytes(currentModalReq.size)})`;
+      } else {
+        modalTitle.textContent = 'Incoming Text / Link';
+        modalDesc.textContent = `Device "${currentModalReq.fromName}" wants to send you a message/link. Do you accept?`;
+        modalPreview.textContent = currentModalReq.text;
+      }
+      incomingModal.classList.remove('hidden');
+    }
+
+    function respondToIncoming(accepted) {
+      const req = currentModalReq;
+      if (!req) return;
+
+      if (req.type === 'file-offer') {
+        if (accepted) {
+          incomingFiles[req.transferId] = {
+            name: req.name,
+            size: req.size,
+            mime: req.mime,
+            fromName: req.fromName,
+            chunks: [],
+            received: 0,
+          };
+        }
+        routeMessage({
+          type: 'file-response',
+          transferId: req.transferId,
+          fromId: peer.id,
+          fromName: myName,
+          targetId: req.fromId,
+          accepted,
+        });
+      } else if (req.type === 'text-offer') {
+        if (accepted) {
+          addHistoryCard(`${req.fromName} sent a message`, req.text, 'Received');
+        }
+        routeMessage({
+          type: 'text-response',
+          fromId: peer.id,
+          fromName: myName,
+          targetId: req.fromId,
+          accepted,
+        });
+      }
+
+      showNextModal();
+    }
+
+    // --- UI Helpers ---
+    function showProgress(percent, text) {
+      progressWrap.style.display = 'block';
+      progressFill.style.width = percent + '%';
+      progressText.textContent = text;
+    }
+
+    function hideProgressSoon() {
+      setTimeout(() => (progressWrap.style.display = 'none'), 900);
+    }
+
+    function formatBytes(bytes) {
+      if (!bytes) return '0 B';
+      const k = 1024;
+      const sizes = ['B', 'KB', 'MB', 'GB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, (m) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    function linkify(text) {
+      const safe = escapeHtml(text);
+      return safe.replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+    }
+
+    function addHistoryCard(title, body, badge, downloadUrl = null, filename = '') {
+      const item = document.createElement('div');
+      item.className = 'history-item';
+
+      let actionHtml = '';
+      if (downloadUrl) {
+        actionHtml = `<a href="${downloadUrl}" download="${escapeHtml(filename)}" class="btn btn-secondary" style="text-decoration:none;">Download</a>`;
+      }
+
+      item.innerHTML = `
+        <div class="history-top">
+          <div><strong>${escapeHtml(title)}</strong> <span class="history-meta">• ${badge}</span></div>
+          ${actionHtml}
+        </div>
+        <div class="history-text">${linkify(body)}</div>
+      `;
+      historyList.prepend(item);
+    }
+
+    initPeer();
+  </script>
+</body>
+</html>
